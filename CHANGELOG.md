@@ -2,6 +2,11 @@
 
 All notable changes to Deep Diff Links are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-06
+
+### Added
+- **Workspace routing.** `repo` matches a git work tree in this window by directory basename or Git remote name (last path segment, `.git` stripped), including a git root that is a direct child of the opened folder. If this window has no match, a modal asks you to make sure the active window matches the link, with **Find in Recent…** / **Open folder…**. Recents and other folders are not read until you pick Find or Open. The message does not name the editor.
+
 ## [0.6.0] - 2026-11-25
 
 ### Changed
@@ -66,6 +71,7 @@ All notable changes to Deep Diff Links are listed here. The format follows [Keep
 - Clear error messages for a missing commit, a missing path, an unknown or ambiguous workspace folder, git failures, and a disabled Git extension.
 - Placeholder text for binary files, submodules and directories, and a size limit (`maxFileBytes`).
 
+[0.7.0]: https://github.com/Gwened/deep-diff-links/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Gwened/deep-diff-links/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Gwened/deep-diff-links/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/Gwened/deep-diff-links/compare/v0.4.0...v0.4.1

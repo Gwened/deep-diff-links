@@ -2,7 +2,11 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { LinkError, messages } from './errors';
 import type { API, GitExtension } from './git';
-import { GitReader } from './gitReader';
+import {
+  annotateNames,
+  discoverWindowWorkTrees,
+  matchingWorkTrees,
+} from './workTrees';
 
 export interface ResolvedRepo {
   /** Absolute path of the repository root (top level of the work tree). */
@@ -42,33 +46,21 @@ export async function getGitApi(): Promise<API> {
   return api;
 }
 
-/** Workspace folders whose basename equals `name` exactly. */
-export function foldersNamed(name: string): readonly vscode.WorkspaceFolder[] {
-  return (vscode.workspace.workspaceFolders ?? []).filter((f) => path.posix.basename(f.uri.path) === name);
+function fileFolderPaths(): string[] {
+  return (vscode.workspace.workspaceFolders ?? []).filter((f) => f.uri.scheme === 'file').map((f) => f.uri.fsPath);
 }
 
-/** Maps the link's `repo` parameter to a repository root (spec §6 step 2, §13.2). */
+/** Maps the link's `repo` parameter to a git work tree in this window (spec §6.6). */
 export async function resolveRepo(name: string): Promise<ResolvedRepo> {
-  const matches = foldersNamed(name);
+  const named = discoverWindowWorkTrees(fileFolderPaths()).map((t) => annotateNames(t));
+  const matches = matchingWorkTrees(named, name);
   if (matches.length === 0) throw new LinkError('U8', messages.noFolder(name));
   if (matches.length > 1) {
-    throw new LinkError('U9', messages.manyFolders(name), matches.map((f) => f.uri.fsPath));
+    throw new LinkError('U9', messages.manyFolders(name), matches.map((t) => t.gitRoot));
   }
-  const folder = matches[0];
-
+  const gitRoot = matches[0].gitRoot;
   const api = await getGitApi();
-  const gitPath = api.git.path;
-  const repo = api.getRepository(folder.uri);
-  if (repo) return { root: repo.rootUri.fsPath, gitPath };
-
-  // The Git extension may not have opened this folder (e.g. still scanning). Ask git directly.
-  try {
-    const root = await new GitReader(gitPath).showToplevel(folder.uri.fsPath);
-    if (root) return { root: path.normalize(root), gitPath };
-  } catch (error) {
-    throw new LinkError('E4', messages.notARepo(name), error);
-  }
-  throw new LinkError('E4', messages.notARepo(name));
+  return { root: path.normalize(gitRoot), gitPath: api.git.path };
 }
 
 function samePath(a: string, b: string): boolean {

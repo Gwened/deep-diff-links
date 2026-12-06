@@ -46,7 +46,7 @@ vscode://netismic.difflinks/diff?repo=<folder>&left=<side>&right=<side>[&path=<r
 
 | Parameter | Rules |
 |---|---|
-| `repo` | Basename of exactly one open workspace folder. |
+| `repo` | Git work tree in this window: directory basename or a Git remote name (prefer `origin`, `.git` stripped). A git root that is a **direct child** of the opened folder also matches. |
 | `left`, `right` | A **side**: lowercase hex commit SHA (7–40 characters), or `HEAD`, `worktree`, `staged`, `stash`, or `stash@{0}`–`stash@{99}`. Branches, tags and `HEAD~1` are rejected. Percent-encode `{` `}` in `stash@{n}` (`stash%40%7B1%7D`). |
 | `path` | Optional. When set: repo-relative, forward slashes. No `..`, `.`, leading `/`, backslashes, control characters, or `` ` $ ; \| & < > " ' * ? ! ``. Percent-encode spaces and non-ASCII characters. When omitted: **multi-file diff** of every path that differs. |
 | `line` | Optional positive integer; the right side opens with that line selected. Requires `path`. |
@@ -109,7 +109,7 @@ Every failure shows a notification and writes a line to the **Deep Diff Links** 
 | U11 | Info only: no changes in the requested `lines` |
 | U18 | That stash isn't in the repository |
 | U19 | `HEAD` can't be resolved (unborn branch) |
-| U8 / U9 | No workspace folder, or more than one, has the `repo` name |
+| U8 / U9 | No git work tree in this window matches `repo`, or more than one does. U8 is a modal: make sure the active window matches the link, then **Find in Recent…** or **Open folder…**. |
 | E1 | A parameter is invalid (the message names the parameter, never its value) |
 | E2 | Git failed or timed out (10 s) |
 | E3 | The built-in Git extension is disabled |

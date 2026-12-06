@@ -5,6 +5,7 @@ import { resolveCommits } from './fileAtCommit';
 import { GitReader, headCommitSpec, stashCommitSpec } from './gitReader';
 import { resolveRepo } from './repoResolver';
 import { formatRanges, parseQuery, parseSide, toUriSide, validateParams } from './validator';
+import type { WorkspaceRouter } from './workspaceRouter';
 
 export type HandleResult =
   | ({ ok: true } & DiffOpened)
@@ -14,6 +15,7 @@ export class DeepDiffUriHandler implements vscode.UriHandler {
   constructor(
     private readonly opener: DiffOpener,
     private readonly log: vscode.LogOutputChannel,
+    private readonly router: WorkspaceRouter,
   ) {}
 
   async handleUri(uri: vscode.Uri): Promise<void> {
@@ -22,6 +24,11 @@ export class DeepDiffUriHandler implements vscode.UriHandler {
 
   /** Runs the whole flow and reports every failure (notification + log). Never throws. */
   async handle(uri: vscode.Uri): Promise<HandleResult> {
+    await this.router.consumePending(uri, (replay) => this.runHandle(replay));
+    return this.runHandle(uri);
+  }
+
+  private async runHandle(uri: vscode.Uri): Promise<HandleResult> {
     const entries = parseQuery(uri.query);
     try {
       return { ok: true, ...(await this.run(uri, entries)) };
@@ -33,7 +40,12 @@ export class DeepDiffUriHandler implements vscode.UriHandler {
         `link: path=${uri.path} params=${JSON.stringify(Object.fromEntries(entries))}`,
         linkError.detail ?? '',
       );
-      void vscode.window.showErrorMessage(linkError.message);
+      if (linkError.code === 'U8') {
+        const repo = entries.find(([k]) => k === 'repo')?.[1] ?? '';
+        void this.router.offer(uri, repo);
+      } else {
+        void vscode.window.showErrorMessage(linkError.message);
+      }
       return { ok: false, code: linkError.code, message: linkError.message };
     }
   }

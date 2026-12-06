@@ -49,7 +49,7 @@ vscode://netismic.difflinks/diff?repo=<folder>&left=<side>&right=<side>[&path=<r
 
 | Parameter | Rules |
 |---|---|
-| `repo` | Basename of exactly one open workspace folder. |
+| `repo` | Git work tree in this window: directory basename or a Git remote name (prefer `origin`, `.git` stripped). A clone in a folder named `AnyDiff` whose origin is `deep-diff-links` matches `repo=deep-diff-links`. A git root that is a **direct child** of the opened folder also matches. |
 | `left`, `right` | A **side**: lowercase hex commit SHA (7–40 characters), or `HEAD`, `worktree`, `staged`, `stash`, or `stash@{0}`–`stash@{99}`. Branches, tags and `HEAD~1` are rejected. Percent-encode `{` `}` in `stash@{n}` (`stash%40%7B1%7D`). |
 | `path` | Optional. When set: repo-relative, forward slashes. No `..`, `.`, leading `/`, backslashes, control characters, or `` ` $ ; \| & < > " ' * ? ! ``. Percent-encode spaces and non-ASCII characters. When omitted: **multi-file diff** of every path that differs. |
 | `line` | Optional positive integer; the right side opens with that line selected. Requires `path`. |
@@ -93,8 +93,8 @@ The extension id used to be `oliviercado.deep-diff-links`. With this extension i
 npm ci
 npm run package:vscode        # difflinks-<version>-vscode.vsix    (Visual Studio Marketplace)
 npm run package:openvsx       # difflinks-<version>-openvsx.vsix   (Open VSX)
-code --install-extension difflinks-0.6.0-vscode.vsix
-cursor --install-extension difflinks-0.6.0-openvsx.vsix
+code --install-extension difflinks-0.7.0-vscode.vsix
+cursor --install-extension difflinks-0.7.0-openvsx.vsix
 ```
 
 Store listings are `docs/readme-vscode-marketplace.md` and `docs/readme-open-vsx.md`. This GitHub README is not packed into either VSIX.
@@ -119,7 +119,7 @@ Every failure shows a notification and writes a line to the **Deep Diff Links** 
 | U11 | Info only: no changes in the requested `lines` |
 | U18 | That stash isn't in the repository |
 | U19 | `HEAD` can't be resolved (unborn branch) |
-| U8 / U9 | No workspace folder, or more than one, has the `repo` name |
+| U8 / U9 | No git work tree in this window matches `repo`, or more than one does. U8 is a modal: make sure the active window matches the link, then **Find in Recent…** or **Open folder…**. |
 | E1 | A parameter is invalid (the message names the parameter, never its value) |
 | E2 | Git failed or timed out (10 s) |
 | E3 | The built-in Git extension is disabled |
@@ -145,7 +145,9 @@ The link address is the extension id, `<publisher>.<name>` from `package.json` (
 | `src/validator.ts` | Pure §5.1 checks |
 | `src/gitReader.ts` | `execFile` wrapper (argument arrays, timeouts, error mapping) |
 | `src/fileAtCommit.ts` | Commit and live-side resolution, file reads, binary detection |
-| `src/repoResolver.ts` | `repo` → workspace folder → repository root, via the Git extension API |
+| `src/workTrees.ts` | [v1.4] Discover git work trees (folder + 1-level children, remote-name aliases) |
+| `src/repoResolver.ts` | `repo` → unique git work tree in this window |
+| `src/workspaceRouter.ts` | [v1.4] U8 Find/Open consent, Recents, pending URI, `openFolder` |
 | `src/contentProvider.ts` | `deep-diff://` scheme; SHA cache; live sides emit `onDidChange` |
 | `src/hunkSelector.ts` | Partial diffs: `-U0` block parsing, selection, synthetic side |
 | `src/changedFiles.ts` | Multi-file links: which paths differ between two sides |

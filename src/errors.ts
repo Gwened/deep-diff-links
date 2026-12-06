@@ -41,9 +41,11 @@ export const messages = {
   gitFailedList: (left: string, right: string) =>
     `Git failed listing files between \`${formatSideLabel(left)}\` and \`${formatSideLabel(right)}\`. See the output channel.`,
   noFolder: (repo: string) =>
-    `No workspace folder named \`${repo}\`. Open the review's repository in VS Code.`,
+    `No git repository matching \`${repo}\` in this window. Make sure the active window matches your links.`,
+  noRepoInRecent: (repo: string) => `No git repository matching \`${repo}\` in Recent.`,
+  noRepoInFolder: (repo: string) => `No git repository matching \`${repo}\` in that folder.`,
   manyFolders: (repo: string) =>
-    `More than one workspace folder is named \`${repo}\`. Rename or remove one, then try again.`,
+    `More than one git repository matches \`${repo}\`. Rename or remove one, then try again.`,
   invalid: (param: string, reason: string) => `Invalid link: \`${param}\` ${reason}.`,
   gitFailed: (side: string, path: string) =>
     `Git failed reading \`${formatSideLabel(side)}:${path}\`. See the output channel.`,

@@ -3,6 +3,7 @@ import { CommitContentProvider, SCHEME } from './contentProvider';
 import { DiffOpener } from './diffOpener';
 import { findForeignLinks, markdownItSchemePlugin } from './linkRewriter';
 import { DeepDiffUriHandler, HandleResult } from './uriHandler';
+import { WorkspaceRouter } from './workspaceRouter';
 
 const DEFAULT_MAX_BYTES = 10 * 1024 * 1024;
 /**
@@ -25,7 +26,9 @@ export function activate(context: vscode.ExtensionContext): DeepDiffLinksApi {
     vscode.workspace.getConfiguration('deepDiffLinks').get<number>('maxFileBytes', DEFAULT_MAX_BYTES);
 
   const provider = new CommitContentProvider(maxBytes, log);
-  const handler = new DeepDiffUriHandler(new DiffOpener(provider, maxBytes), log);
+  const router = new WorkspaceRouter(context.globalState, log);
+  const handler = new DeepDiffUriHandler(new DiffOpener(provider, maxBytes), log, router);
+  void router.consumePending(undefined, (uri) => handler.handle(uri));
 
   context.subscriptions.push(
     log,

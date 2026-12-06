@@ -2,9 +2,9 @@
 
 Written for: the engineer who will build this extension, and the reviewer who will use it to read diffs from markdown reviews.
 
-**Status:** v1, v1.1 (partial diffs and automatic editor scheme), **[v1.2]** live sides (`HEAD`, `worktree`, `staged`, `stash`), and **[v1.3]** multi-file diffs (omit `path`) implemented.
-**Spec vs app version:** `v1` / `v1.1` / `v1.2` / `v1.3` are feature slices in this document, not the extension semver (`package.json`).
-**Name:** Deep Diff Links, extension id `netismic.difflinks` (see decisions 13, 14 and 27).
+**Status:** v1, v1.1 (partial diffs and automatic editor scheme), **[v1.2]** live sides (`HEAD`, `worktree`, `staged`, `stash`), **[v1.3]** multi-file diffs (omit `path`), **[v1.4]** workspace routing (U8 modal; Find in Recent / Open folder after consent) implemented.
+**Spec vs app version:** `v1` / `v1.1` / `v1.2` / `v1.3` / `v1.4` are feature slices in this document, not the extension semver (`package.json`).
+**Name:** Deep Diff Links, extension id `netismic.difflinks` (see decisions 13, 14, 27, and 28–36).
 
 ---
 
@@ -24,6 +24,8 @@ Those versions are often two commits the reviewer does not have checked out. The
 - G6. **[v1.1]** A link can name line ranges, such as `hooks.ts:25-30,120-160`. The diff then shows only the changes that touch those ranges, and every other change in the file looks unchanged. A link with no ranges shows the full diff, as in v1.
 - G7. **[v1.2]** A live side (`HEAD`, `worktree`, `staged`, `stash`) tracks the repository as it is now. An open diff updates when that side changes. There is no snapshot mode and no way to pin live content in the URL.
 - G8. **[v1.3]** A link without `path` is the whole change between those two sides, not a summary patch or a custom tree view.
+- G9. **[v1.4]** A click handled in a window that already has the git work tree opens the diff (including from the OS / browser, if that window is focused). If this window does not have it, show a **modal**: the active window must match the link, with **Find in Recent…** / **Open folder…**. Recents and other folders are not read until they pick Find or Open. The link grammar does not change.
+- G10. **[v1.4]** `repo` identifies a **git work tree** (directory basename or Git remote name), not the VS Code folder title. A clone in `AnyDiff` whose origin is `deep-diff-links` matches `repo=deep-diff-links`. A git root that is a **direct child** of a workspace folder is included (hand-made equivalent of multi-root).
 
 ## 3. Non-goals
 
@@ -40,6 +42,10 @@ Those versions are often two commits the reviewer does not have checked out. The
 - **[v1.2]** Snapshot links, blob oids in the URL, or freezing a live side at click time.
 - **[v1.2]** Branch names, tags, remotes, `HEAD~1`, `stash@{<date>}`, or the stash index tree (`^2`).
 - **[v1.2]** Writing objects into the user's object database (`git hash-object -w`).
+- **[v1.4]** Putting `windowId`, an absolute folder path, or a machine-specific token in the review URL. `repo` stays a short name (work-tree basename or remote name).
+- **[v1.4]** Git work trees nested more than one directory below a workspace folder. Matching VS Code `folders[].name` display labels. Scanning `node_modules` or dot-directories.
+- **[v1.4]** Listing or inspecting other editor windows (no public API; no presence files; no `onStartupFinished` inventory). Spawning the `code` / `cursor` CLI. Reading Recents, `.code-workspace` files, or sibling `.git` dirs until the user clicks **Find in Recent…** or **Open folder…**. Opening a closed folder with no confirmation.
+- **[v1.4]** Remote (`vscode-remote`) folders. Recents and `vscode.openFolder` apply to `file` URIs only.
 
 ## 4. Users and scenarios
 
@@ -68,12 +74,21 @@ Those versions are often two commits the reviewer does not have checked out. The
 | U23 | **[v1.3]** No `path`, and no file differs between the sides | Notification: "No files differ between `<left>` and `<right>`." Nothing else happens |
 | U24 | **[v1.3]** No `path`, files differ | Built-in multi-file diff opens, titled `<leftLabel> ↔ <rightLabel>`, one entry per differing path. A `worktree` side includes untracked files. A `stash` side includes `stash@{n}^3` (U22) |
 | U25 | **[v1.3]** No `path`, but `line` or `lines` is set | E1 on that parameter: "cannot be used without path." |
+| U26 | **[v1.4]** This window has no git work tree matching `repo` (the host delivered the URI here; another window may have the clone) | U8. Modal: active-window sentence. Actions: **Find in Recent…**, **Open folder…** (host **Cancel**). Recents are not read yet. Cancel → stop. Switch-and-retry → that other window handles the click as U1. |
+| U27 | **[v1.4]** User chose **Find in Recent…**; exactly one candidate matches (folder Recent, 1-level git child, or a root in a Recent `.code-workspace`, including remote-name aliases) | "Open `<path>` to view this diff?" Workspace-file candidates also name the `.code-workspace`. 1-level child: `<path>` is the **git root**; **Open** uses the parent (or workspace file) as `openUri`. **Open**, **Open folder…**, **Cancel**. **Open** → pending + `openFolder` (if that folder is already open in another window, the host focuses it) → U30. |
+| U28 | **[v1.4]** User chose **Find in Recent…**; two or more candidates match | Quick Pick of git-root `fsPath` (workspace-file candidates append ` (in <workspace-file-name>)`). Pick → pending + `openFolder(openUri)`. Dismiss → stop, no extra error toast. |
+| U29 | **[v1.4]** User chose **Find** and Recents has no match, or they chose **Open folder…** | Find with no hits: "No git repository matching `<repo>` in Recent." plus **Open folder…** / **Cancel**. **Open folder…:** picker, then §6.6 on the chosen folder. Unique match → pending + `openFolder` → U30. None → U8 "No git repository matching `<repo>` in that folder." Several → Quick Pick among those trees. |
+| U30 | **[v1.4]** After **Open** / picker / `openFolder` | Destination window handles the original URI (pending replay and/or re-delivered `onUri`). Pending is cleared even if that handle fails. |
+| U31 | **[v1.4]** Workspace folder `AnyDiff` is the clone; origin URL ends with `deep-diff-links.git`; link has `repo=deep-diff-links` | That folder is the git root. Diff opens. `repo=AnyDiff` also matches (directory basename). |
+| U32 | **[v1.4]** Workspace folder is a parent; the clone is a **direct child** (e.g. `…/AnyDiff/deep-diff-links`); link has `repo=deep-diff-links` | Child is the git root. Diff reads that work tree. Window stays the parent. Two-level `…/AnyDiff/src/deep-diff-links` does not match (U8 / §6.5). |
 
-A SHA–SHA link with `path` behaves exactly as in v1 / v1.1 (U1–U13).
+A SHA–SHA link with `path` behaves exactly as in v1 / v1.1 (U1–U13). **[v1.4]** U1 still applies when this window already uniquely matches `repo` (including U31–U32). U26 is the miss in this window (advice + Find/Open). U27–U30 run only after Find or Open.
 
 ## 5. Link format
 
 A link is a `vscode://` URI, which VS Code routes to the extension's URI handler. This works in the markdown preview without enabling command trust.
+
+**[v1.4] Host routing.** `window.registerUriHandler` delivers the URI to the **topmost** window, not the window whose workspace matches `repo`. In-editor Markdown clicks stay in that window. Clicks from the OS, a browser, or another app always hit whichever instance last had focus. There is no public API to list other windows or their folders. §6.5 shows a modal (“Make sure the active window matches your links”) and offers Find/Open with consent. Review URLs must not carry `windowId` or an absolute path (`asExternalUri` is for OAuth-style callbacks, not shareable links).
 
 ```
 vscode://netismic.difflinks/diff?repo=<repo-name>&left=<side>&right=<side>[&path=<repo-relative-path>][&line=<n>][&lines=<ranges>]
@@ -105,7 +120,7 @@ In a markdown URL, `{` and `}` in `stash@{n}` must be percent-encoded (`stash%40
 
 | Name | Required | Rules |
 |---|---|---|
-| `repo` | yes | Must match the **name of exactly one workspace folder** (`basename` of the repo root). Zero matches: error U8. Two or more: error U9. |
+| `repo` | yes | **[v1.4]** Must match exactly one **git work tree** in the handling window (§6.6): the work-tree directory basename, or a Git remote name (last path segment of the URL, `.git` stripped). Two or more: U9. Zero: §6.5 (U26–U30). Writers should prefer the origin remote name so clones in differently named folders still match. |
 | `left` | yes | A **side** (§5.1.1). |
 | `right` | yes | Same rules as `left`. |
 | `path` | no **[v1.3]** (yes in v1–v1.2) | When present: repo-relative, forward slashes, no `..` segments, no leading `/`, no backslashes, no NUL. Same path for every kind of side. The name must be the name **in that side's tree** (after `git mv a.ts b.ts` that is staged but not committed, `staged` uses `b.ts` and `HEAD` still uses `a.ts`; a stash keeps the names from stash time). **[v1.3]** When absent: multi-file diff (§6.4). Empty `path=` is still E1 (`path` is empty), not a multi-file link. |
@@ -114,7 +129,7 @@ In a markdown URL, `{` and `}` in `stash@{n}` must be percent-encoded (`stash%40
 
 `line` and `lines` may be combined. `line` sets the scroll position, and when it is absent, `lines` scrolls to the first selected block. They cannot appear on a multi-file link.
 
-Error U8: "No workspace folder named `<repo>`. Open the review's repository in VS Code."
+Error U8 (this window has no matching work tree): "No git repository matching `<repo>` in this window. Make sure the active window matches your links." Actions: **Find in Recent…**, **Open folder…**. Modal dialog, not a toast (`modal: true`). Do not pass **Cancel** as an item — the host already draws one. Do not mention VS Code or Cursor by name.
 
 #### 5.1.1 [v1.2] Sides (`left` / `right`)
 
@@ -157,7 +172,7 @@ Keywords cannot collide with SHAs (`HEAD`, `worktree`, `staged`, `stash` are not
 ## 6. Behavior
 
 1. The URI handler parses and validates parameters (§5.1). On failure: show error, stop.
-2. Resolve the repository: the workspace folder whose basename equals `repo`. Obtain its `Repository` object from the built-in Git extension API.
+2. Resolve the repository: unique git work tree matching `repo` in **this** window (§6.6, this window's folders only). **[v1.4]** If none, U8 / §6.5 (do not read Recents yet). If two or more, U9, stop. Git operations use that work tree's root (the child directory when the match is 1-level nested), not the parent workspace folder.
 3. Resolve each side (§6.2). On failure: the matching U-error, stop.
 4. **[v1.3]** If `path` is absent: list differing paths (§6.4), then open the built-in multi-file diff. Stop here.
 5. Build two URIs with a custom scheme, `deep-diff://` (§7.2). Each side is served by a `TextDocumentContentProvider`.
@@ -224,15 +239,63 @@ Do not poll, and do not run git on a timer. If no live URI is open, do not watch
 
 The path list is taken at click time. Live sides still refresh **content** of those URIs (G7). Paths that appear or disappear later are not added or removed until the link is clicked again.
 
+### 6.5 [v1.4] Workspace routing
+
+The host always delivers the URI to the focused window. The extension cannot list other windows or their folders (G5, G9). Link parameters are unchanged. Until the user clicks **Find in Recent…** or **Open folder…**, the only folders inspected are this window's workspace folders (§6.6).
+
+**U8 (immediate).** If this window has no matching work tree, show:
+
+> No git repository matching `<repo>` in this window. Make sure the active window matches your links.
+
+Actions: **Find in Recent…**, **Open folder…**. The host draws **Cancel**; do not pass it as an item. Always include the “active window” sentence; we cannot know whether other windows exist. Log the miss. Do not read Recents yet. Use a **modal** (`modal: true`), not a toast.
+
+**Find in Recent… (consent).** Only then call `_workbench.getRecentlyOpened` (no public equivalent; if it throws, treat Recents as empty and log). Build **candidates** `{ gitRoot, openUri }` (`file` only) whose §6.6 names include `repo`:
+
+- A Recent **folder**: discover work trees under it. Each match → `openUri = that folder` (the container, even if `gitRoot` is a child).
+- A Recent **workspace file** (`.code-workspace`): read JSON; skip if missing, unreadable, or invalid. For each `folders[]` root (resolve `path` relative to the workspace file; skip non-`file`), discover work trees. Each match → `openUri = workspaceFileUri`. Ignore `folders[].name`.
+- Ignore other Recent files.
+
+Dedupe: same `gitRoot`+`openUri` once. If the same `gitRoot` appears as a bare folder and inside a workspace file, keep the workspace-file candidate.
+
+Then: one candidate → U27 confirm **Open**. Several → U28 Quick Pick. None → U29 (Find miss) with **Open folder…**.
+
+**Open folder…** `showOpenDialog` (`canSelectFolders: true`, one folder). Cancel → stop. Discover §6.6 **only in the chosen folder**. Unique match → confirm not needed (they picked it); pending + `openFolder`. None → U8 "No git repository matching `<repo>` in that folder." Several → Quick Pick, then pending + `openFolder` the container.
+
+**Open vs reuse.** `vscode.openFolder(openUri, { forceNewWindow })`: `forceNewWindow` is `false` when this window has no workspace folders, otherwise `true`. If that folder or workspace is already open in another window, the host focuses it (this is how U26's "switch instance" works after Find, without listing windows).
+
+**Pending replay.** `openFolder` restarts the destination extension host. Before it: write `{ uri, folderUri, repo, createdAt }` to `globalState` (`folderUri` = **git root**). After `openFolder`: `vscode.env.openExternal` the original app-scheme URI so the now-focused window gets `onUri` (no `onStartupFinished`). On `handle` / `activate`, if pending matches a work tree in this window and is less than 60 seconds old, clear it **first**, then `handle(uri)` if this invocation is not already that URI (U30). Stale pending (>60s) is cleared. Do not spawn a CLI. Do not add query parameters to the review URL.
+
+### 6.6 [v1.4] Git work trees (`repo` matching)
+
+`repo` names a git work tree, not a VS Code window title. Multi-root folders and a **single extra directory** under a workspace folder are the same shape: each is a possible git root.
+
+**Discover** work trees under a `file` workspace folder `F`:
+
+1. If `F` itself is a git work tree (`.git` exists as a file or directory), add it with `container = F`.
+2. For each **immediate** child directory of `F`: skip `.git`, `node_modules`, and names that start with `.`. If that child is a git work tree, add it with `container = F`.
+3. Do not recurse. `F/a/b/.git` is out.
+
+A workspace with several folders runs this for each folder. A `.code-workspace` Recent uses the same discovery on each resolved `folders[]` root.
+
+**Names** of a work tree (any of these equals `repo`):
+
+- Directory basename of the git root.
+- For each `remote.<name>.url` in that repo's config: the last path segment, trailing `.git` removed. `https://github.com/Gwened/deep-diff-links.git` and `git@github.com:Gwened/deep-diff-links.git` both yield `deep-diff-links`. Match every remote, not only `origin`. Unreadable config → no remote aliases (basename still applies).
+
+**Match** in a window: all discovered work trees whose names include `repo`. One → that git root. Several → U9. None → §6.5.
+
+**Open URI** for routing: the **container** workspace folder, or the `.code-workspace` file when the candidate came from one. Never `openFolder` the nested child alone; that would split a parent workspace into a new window. Pending `folderUri` is still the **git root** so replay can pick the child after the parent is open.
+
 ## 7. Architecture
 
 ### 7.1 Components
 
 | Component | Responsibility |
 |---|---|
-| `UriHandler` | Entry point for `vscode://…/diff`. Parses params, validates, calls the opener. |
+| `UriHandler` | Entry point for `vscode://…/diff`. Parses params, validates, calls the opener. **[v1.4]** On activate / handle, replays a pending URI (§6.5). |
 | `Validator` | Pure functions for §5.1 rules. No VS Code imports, unit-testable. |
-| `RepoResolver` | Maps `repo` name → `Repository` from the built-in Git extension API. |
+| `RepoResolver` | Maps `repo` → a git work tree in **this** window (§6.6), then the Git extension `Repository` when it has opened that root. **[v1.4]** If none, `WorkspaceRouter` (§6.5). |
+| `WorkspaceRouter` | **[v1.4]** U8 actions. Recents and extra `.git` reads only after **Find** / **Open folder…**. `openFolder`, pending URI, `openExternal`. |
 | `GitReader` | Wraps git calls (`cat-file`, `rev-parse`, `show`). Uses `execFile` with argument arrays only. No shell. **[v1.2]** Also `rev-parse --verify --end-of-options` for `HEAD` and `stash@{n}`, index pathspecs, and `diff --no-index` for partial diffs that lack blob oids. **[v1.3]** `diff --name-only -z` and `ls-files -z --others --exclude-standard`. |
 | `CommitContentProvider` | `TextDocumentContentProvider` for the `deep-diff://` scheme. Returns file content for a side, or empty string if the path is absent. **[v1.2]** Live sides re-read and emit `onDidChange`. |
 | `DiffOpener` | Builds URIs, calls `vscode.diff`, handles the line reveal. **[v1.3]** Lists paths and calls `_workbench.openMultiDiffEditor`. |
@@ -264,7 +327,7 @@ The path list is taken at click time. Live sides still refresh **content** of th
 ## 8. Error handling
 
 No error is silently swallowed. Every failure produces:
-1. A user-visible notification with a clear message and, where possible, the fix.
+1. A user-visible notification or modal with a clear message and, where possible, the fix.
 2. A log line in the extension's output channel with the full error and the link parameters.
 
 | Code | Condition | Message |
@@ -272,8 +335,8 @@ No error is silently swallowed. Every failure produces:
 | U3 | Commit not in clone | "Commit `<sha>` not found in `<repo>`. Run `git fetch` and try again." |
 | U6 | Path absent from both sides | "`<path>` is not present on either side." |
 | U23 | **[v1.3]** Multi-file link, nothing differs | "No files differ between `<left>` and `<right>`." |
-| U8 | No matching workspace folder | "No workspace folder named `<repo>`. Open the review's repository in VS Code." |
-| U9 | More than one workspace folder matches | "More than one workspace folder is named `<repo>`. Rename or remove one, then try again." |
+| U8 | **[v1.4]** No git work tree matching `repo` in this window | Modal: "No git repository matching `<repo>` in this window. Make sure the active window matches your links." **Find in Recent…**, **Open folder…**. Host **Cancel** only (do not add a second Cancel). |
+| U9 | More than one git work tree matches `repo` in this window | "More than one git repository matches `<repo>`. Rename or remove one, then try again." |
 | E1 | Invalid parameter | "Invalid link: `<param>` …" (names the parameter, not the value) |
 | E2 | git timeout or non-zero exit | "Git failed reading `<side>:<path>`. See the output channel." (`<side>` is the 7-character SHA or the live token) |
 | E3 | Git extension not available | "The built-in Git extension is disabled. Enable it to use deep diff links." |
@@ -285,9 +348,11 @@ No error is silently swallowed. Every failure produces:
 
 U6's message changed in v1.2 (was "is not in either commit"). SHA–SHA links use the new wording.
 
+**[v1.4]** U26–U32 are not extra error codes. U26 *is* U8 (advice + actions). U28's Quick Pick is the UI; cancelling it is not an extra error toast. A folder picker with no matching work tree is U8 with "No git repository matching `<repo>` in that folder." A Find with no Recents hits is U29, not a silent no-op.
+
 ## 9. Security
 
-- The extension runs only when a user clicks a link. It never runs on file open or on a schedule. **[v1.2]** File watchers and Git state listeners run only while a live diff URI is open.
+- The extension runs only when a user clicks a link. It never runs on file open or on a schedule. **[v1.2]** File watchers and Git state listeners run only while a live diff URI is open. **[v1.4]** A miss inspects only this window's workspace folders. Recents, other `.code-workspace` files, and sibling `.git` dirs are read only after **Find in Recent…** or **Open folder…**. No presence files, no window inventory, no `onStartupFinished`. Opening a closed folder always requires that consent. Remote names come from local git config, never from the URL. Malformed workspace files and unreadable git configs are skipped.
 - All parameters are validated before use (§5.1). Anything failing validation is rejected, not sanitized.
 - Path traversal is blocked by the validator (no `..`, no absolute paths) and again in `GitReader` by requiring that git receives a relative `<path>`. **[v1.2]** Worktree reads `realpath` the file and require it to stay under the repo root.
 - No network access. The extension does not fetch. Users run `git fetch` themselves.
@@ -298,7 +363,7 @@ U6's message changed in v1.2 (was "is not in either commit"). SHA–SHA links us
 
 - Language: TypeScript, bundled with `esbuild`.
 - Distribution: internal `.vsix`, built with `vsce package` and shared within the team. No Marketplace publishing in v1.
-- Activation: `onUri`. The extension does not activate at startup. **[v1.1]** It also activates on `onLanguage:markdown` (for the source-editor link provider), and when the markdown extension loads its preview plugin. Those activations only register providers and run no git commands.
+- Activation: `onUri`. **[v1.1]** Also `onLanguage:markdown` (source-editor link provider), and when the markdown extension loads its preview plugin. Those activations only register providers and run no git commands. **[v1.4]** Do not add `onStartupFinished`. After `openFolder`, re-deliver the link with `openExternal` so the destination window activates on `onUri` and can replay pending.
 - Extension dependencies: `vscode.git` (built-in). Declare it as an extension dependency so a missing dependency is reported at install time.
 - Settings (v1, minimal):
   - `deepDiffLinks.maxFileBytes` (default `10485760`): above this size, show a notice instead of the diff.
@@ -313,6 +378,7 @@ Unit tests (no VS Code runtime):
 - **[v1.1]** `HunkSelector`: parsing `-U0` headers, including `+c` with no count and `-a,0`/`+c,0`; overlap rules for modifications, additions, and pure deletions at a range edge; a block that straddles a range is kept whole; synthetic left equals right when nothing is selected and equals the real left when everything is selected; ranges clipped past end of file; deleted-file mirror (§6.1).
 - **[v1.2]** `Validator` for sides: `HEAD`, `worktree`, `staged`, `stash`, `stash@{0}`, `stash@{99}` accepted; `head`, `HEAD~1`, `main`, `stash@{100}`, `stash@{01}`, `stash@{1.hour.ago}`, `stash^2` rejected. SHA rules unchanged.
 - **[v1.3]** `Validator`: omitted `path` is accepted; `line`/`lines` without `path` rejected. `ChangedFiles`: two-commit list, `HEAD`↔`worktree` includes untracked, stash includes `^3`, identical sides list nothing. `git diff --name-only` argument arrays.
+- **[v1.4]** `WorkspaceRouter` / §6.6: work-tree discovery (folder + 1-level children, skip dot dirs and `node_modules`); remote URL → name; flatten `.code-workspace` `folders[]` only after Find; alias match; nested git root with parent `openUri`; pending older than 60 seconds is dropped; unique Recent → confirm Open; several → Quick Pick; picker with no matching work tree. Recents helper is not called unless Find was clicked.
 
 Integration tests (`@vscode/test-electron`), using a fixture repo with two known commits:
 - Link opens a diff with the expected title and both sides' content (U1, U2).
@@ -321,7 +387,8 @@ Integration tests (`@vscode/test-electron`), using a fixture repo with two known
 - Path absent from both → U6.
 - Line parameter reveals the expected line (U7).
 - Dirty working tree is unchanged after opening a diff.
-- Workspace folder not found → U8. Two folders with the same name → U9.
+- No git work tree matching `repo` in this window → U8 (modal: active-window sentence; Recents API not called). Two matching work trees in this window → U9.
+- **[v1.4]** Multi-window focus and Find→`openFolder` focus are **manual**. Unit-test §6.6: origin alias (U31), 1-level child (U32), two-level ignored, remote URL parsing, unique/several Recents after Find, picker with no match, pending replay.
 - **[v1.1]** Scheme: the preview renders foreign and own-scheme links with this editor's scheme. In the source editor, the link at the cursor targets this editor's scheme, and "Open Link" (`editor.action.openLink`, the click path) opens the diff. The click step runs under VS Code only, because Cursor's extension-test mode reloads the window when a `cursor://` link opens. Run the suite in Cursor with `CDL_EDITOR=/Applications/Cursor.app/Contents/MacOS/Cursor`.
 - **[v1.1]** Fixture with at least three separate change blocks: `lines` covering one block opens a diff whose left document differs from the right only in that block (U10). Ranges with no changes produce U11 and identical sides. Deleted file with `lines` (U12). Range past end of file (U13). The title includes the merged ranges.
 - **[v1.2]** Fixture with a dirty worktree, a staged change, and `stash@{0}`: U14–U17 open diffs with the expected titles and content. Missing stash → U18. SHA–SHA links still match v1 content and titles (7-character SHAs). Saving the worktree file updates an open `worktree` diff (U20). `lines` between `HEAD` and `worktree` still filters blocks. After opening a live diff, `git status --porcelain` is unchanged and no extra objects appear under `.git/objects`.
@@ -329,13 +396,15 @@ Integration tests (`@vscode/test-electron`), using a fixture repo with two known
 
 Manual test: click the links in `review-fcaac3532..f756bcd28.md` in the markdown preview and confirm each opens the matching diff.
 
+**[v1.4]** Manual routing: two local windows; browser click while the *wrong* window is focused → U8 modal (“Make sure the active window matches your links”); focusing the window that has the clone and clicking again → diff. **Find in Recent…** then unique closed clone named `AnyDiff` with origin `deep-diff-links` → U27; **Open** focuses that folder if it was already open, else opens it. 1-level child clone: **Open** restores the parent, diff uses the child (U32). Closed `.code-workspace` listing `api` and `web` → Find then U27 for `repo=web` opens the workspace file. Host **Cancel** on U8 does not read Recents.
+
 ## 12. Acceptance criteria
 
 - [ ] AC1. Every U-scenario in §4 behaves as listed.
 - [ ] AC2. No `git checkout`, `git stash`, or file write is performed in the user's repository. Temp files for `--no-index` are outside the clone and deleted.
 - [ ] AC3. A link with a shell metacharacter in any parameter is rejected with E1 and runs nothing.
 - [ ] AC4. The diff editor is the built-in one (`vscode.diff` or **[v1.3]** `_workbench.openMultiDiffEditor`), and the extension contributes no webview.
-- [ ] AC5. All error paths in §8 show a notification and a log entry.
+- [ ] AC5. All error paths in §8 show a notification or modal and a log entry.
 - [ ] AC6. Unit and integration tests pass in CI on Linux, macOS and Windows.
 - [ ] AC7. The `.vsix` installs on a clean VS Code, and the links in the review open diffs with no setup beyond `vscode.git` being enabled.
 - [ ] AC8. **[v1.1]** A link without `lines` behaves exactly as in v1 (same title, same content, same cache entries).
@@ -345,20 +414,21 @@ Manual test: click the links in `review-fcaac3532..f756bcd28.md` in the markdown
 - [x] AC12. **[v1.2]** The worktree side is not a `file://` URI and is not editable.
 - [x] AC13. **[v1.3]** A link with `path` is unchanged from v1.2.
 - [x] AC14. **[v1.3]** A link without `path` opens the built-in multi-file diff of the differing paths (U24), or U23 when there are none.
+- [x] AC15. **[v1.4]** A click in a window that already uniquely matches `repo` (basename or remote name, including a 1-level nested git root) is U1/U31/U32. A miss in this window is a U8 **modal** (“Make sure the active window matches your links”; **Find in Recent…** / **Open folder…**; host **Cancel** only) and does not read Recents until **Find in Recent…**. Find/Open can `openFolder` a unique candidate (focusing an already-open window if the host reuses it). Two-level nesting does not match. No presence files and no `onStartupFinished`. Review URLs stay a short `repo` name. The message does not name VS Code or Cursor.
 
 ## 13. Decisions
 
 Resolved on review. These replace the earlier open questions.
 
 1. **Distribution.** Internal only, as a `.vsix` file shared within the team. No Marketplace listing for v1. The publisher name is still a placeholder in the link format (§5) until the `.vsix` is built.
-2. **Multi-root workspaces.** The `repo` parameter must match exactly one workspace folder by basename. If zero match, U8. If two or more match, U9 (below) and nothing opens.
+2. **Multi-root workspaces.** **[v1.4]** `repo` matches exactly one **git work tree** in the handling window (§6.6), including 1-level children of a workspace folder. Two or more: U9. Zero: §6.5.
 3. **Large diffs.** The default `deepDiffLinks.maxFileBytes` of 10 MB (§10) is accepted.
 4. **Remote commit fetch.** Out of scope. The extension stays offline (§9). The U3 message tells the user to run `git fetch`.
 5. **Link scope.** v1 is file-centric: one link opens one file's diff. Multi-file views for a commit pair are not in v1. **[v1.3]** Superseded by decision 22: omitting `path` is the multi-file link.
 
 Consequences for the sections above:
-- §5.1 `repo` rule: unique match required.
-- §8 adds U9: "More than one workspace folder is named `<repo>`. Rename or remove one, then try again."
+- §5.1 `repo` rule: unique match required **in the handling window**. **[v1.4]** Zero matches there go to §6.5.
+- §8 adds U9: "More than one git repository matches `<repo>`. Rename or remove one, then try again." **[v1.4]** U8 is a modal: active window must match the link, plus Find/Open.
 - §10 packaging: build a `.vsix` with `vsce package`. No Marketplace publishing step.
 - §12 AC7 (new): the `.vsix` installs on a clean VS Code and the links in the review open diffs without any other setup beyond `vscode.git` being enabled.
 
@@ -400,6 +470,18 @@ Consequences for the sections above:
 
 27. **Id is `netismic.difflinks`.** Marketplace `name` is unique across publishers, so `deep-diff-links` could not move with the publisher. Display name stays Deep Diff Links. `oliviercado.deep-diff-links` is in `LEGACY_IDS` so old Markdown links still open after this extension is installed. Browser/OS clicks of the old `vscode://` authority do not.
 
+### 13.6 [v1.4] Workspace routing
+
+28. **Do not change the link shape.** `repo` stays a short name: a git work-tree basename or a remote URL basename, not only the VS Code folder title. `windowId` and absolute paths stay a non-goal.
+29. **Compensate in the handler, not in the host.** The topmost window still receives the URI. That window either opens the diff, or shows U8.
+30. **Do not inventory other windows.** There is no public window list. Presence files and `onStartupFinished` are out (privacy). The U8 modal tells the user to make sure the **active window** matches the link; it does not list other windows.
+31. **Recents only after Find.** **Find in Recent…** is consent to read Recents, unfold `.code-workspace`, and run §6.6 on those paths. **Open folder…** is consent to inspect the picked folder. **Cancel** reads nothing extra.
+32. **Pending URI + `openExternal`, not CLI and not startup activation.** After the user confirms Open, `openFolder` then `openExternal` so the destination gets `onUri`. Stash the link in `globalState` in case the host restarts. Do not spawn `code` / `cursor`.
+33. **`file` folders only; workspace files are unfolded only after Find.** Remote windows stay a non-goal. Opening a workspace-file candidate uses the workspace file so the multi-root window comes back.
+34. **Remote names are aliases.** Last path segment of each `remote.*.url`, `.git` stripped. Prefer writing `origin`'s name in links (G10). Folder basename still matches so existing `repo=<folder>` links keep working. In this window, remote aliases are read from **this** window's work trees on the click (trusted workspace). Recents' remotes wait for Find.
+35. **One-level nesting only.** A git root that is a direct child of a workspace folder is the same as adding that child as a multi-root entry, without the `.code-workspace`. Deeper trees are ignored. `openUri` is the parent (or workspace file), never the child alone.
+36. **Do not match `folders[].name`.** Display labels drift independently of git.
+
 ## 14. Milestones
 
 1. Validator and URI parsing, with unit tests.
@@ -412,3 +494,4 @@ Consequences for the sections above:
 8. **[v1.2]** Side tokens in the validator; `HEAD` / `staged` / `stash` / `worktree` reads in `GitReader`; live URIs; U14–U19, U21–U22.
 9. **[v1.2]** `onDidChange` for live sides (U20), `diff --no-index` for partial live diffs, AC10–AC12.
 10. **[v1.3]** Optional `path`; `ChangedFiles` listing; multi-file opener; U23–U25; AC13–AC14.
+11. **[v1.4]** U8 modal (active-window sentence; host Cancel); Find/Open consent; Recents after Find; remote-name aliases and 1-level children; pending + `openExternal`; unit tests for §6.6; manual U26–U32; AC15.

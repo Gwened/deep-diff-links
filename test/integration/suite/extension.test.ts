@@ -141,11 +141,19 @@ describe('deep diff links (integration)', () => {
     assert.strictEqual(tabCount(), before);
   });
 
-  it('U8: no workspace folder with that name', async () => {
+  it('U8: no git work tree matching repo in this window', async () => {
     const r = await api.handleUri(link(params({ repo: 'elsewhere' })));
     assert.ok(!r.ok);
     assert.strictEqual(r.code, 'U8');
-    assert.strictEqual(r.message, "No workspace folder named `elsewhere`. Open the review's repository in VS Code.");
+    assert.strictEqual(
+      r.message,
+      'No git repository matching `elsewhere` in this window. Make sure the active window matches your links.',
+    );
+  });
+
+  it('U31: origin remote name matches as well as the folder basename', async () => {
+    const r = await api.handleUri(link(params({ repo: 'deep-diff-links' })));
+    assert.ok(r.ok, JSON.stringify(r));
   });
 
   it('U9: two workspace folders with the same name', async () => {
