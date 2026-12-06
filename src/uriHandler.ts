@@ -24,7 +24,10 @@ export class DeepDiffUriHandler implements vscode.UriHandler {
 
   /** Runs the whole flow and reports every failure (notification + log). Never throws. */
   async handle(uri: vscode.Uri): Promise<HandleResult> {
-    await this.router.consumePending(uri, (replay) => this.runHandle(replay));
+    const pending = await this.router.consumePending(uri, (replay) => this.runHandle(replay));
+    if (pending === 'skip') {
+      return { ok: false, code: 'U8', message: 'Routed to another window' };
+    }
     return this.runHandle(uri);
   }
 
@@ -52,7 +55,11 @@ export class DeepDiffUriHandler implements vscode.UriHandler {
 
   private async run(uri: vscode.Uri, entries: Array<[string, string]>) {
     if (uri.path !== '/diff') {
-      throw new LinkError('E1', messages.invalid('path', `of the link must be /diff`), uri.path);
+      throw new LinkError(
+        'E1',
+        'Invalid link: the URI path must be `/diff` (for example `cursor://netismic.difflinks/diff?repo=…`).',
+        uri.path,
+      );
     }
     const v = validateParams(entries);
     if (!v.ok) throw new LinkError('E1', messages.invalid(v.param, v.reason));

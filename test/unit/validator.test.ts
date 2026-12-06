@@ -76,9 +76,31 @@ describe('validator', () => {
 
   describe('repo', () => {
     it('rejects a path', () => rejects({ ...base, repo: 'a/b' }, 'repo'));
+    it('rejects a file URL', () => rejects({ ...base, repo: 'file:///tmp/my-app' }, 'repo'));
     it('rejects ..', () => rejects({ ...base, repo: '..' }, 'repo'));
     it('rejects metachar', () => rejects({ ...base, repo: 'x;y' }, 'repo'));
     it('rejects empty', () => rejects({ ...base, repo: '' }, 'repo'));
+    it('accepts an HTTPS clone URL', () => {
+      const url = 'https://github.com/Gwened/deep-diff-links.git';
+      const r = validateParams(entries({ ...base, repo: url }));
+      assert.ok(r.ok && r.params.repo === url);
+    });
+    it('accepts an SSH clone URL', () => {
+      const url = 'git@github.com:Gwened/deep-diff-links.git';
+      const r = validateParams(entries({ ...base, repo: url }));
+      assert.ok(r.ok && r.params.repo === url);
+    });
+    it('accepts a GitHub blob URL', () => {
+      const url = 'https://github.com/Gwened/deep-diff-links/blob/main/README.md';
+      const r = validateParams(entries({ ...base, repo: url }));
+      assert.ok(r.ok && r.params.repo === url);
+    });
+    it('accepts a host/owner/repo identity', () => {
+      const id = 'github.com/Gwened/deep-diff-links';
+      const r = validateParams(entries({ ...base, repo: id }));
+      assert.ok(r.ok && r.params.repo === id);
+    });
+    it('rejects owner/repo without a host', () => rejects({ ...base, repo: 'Gwened/deep-diff-links' }, 'repo'));
   });
 
   describe('line', () => {

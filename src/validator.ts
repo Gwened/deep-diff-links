@@ -2,6 +2,7 @@
  * Pure validation of link parameters (spec §5.1). No VS Code imports.
  * Inputs failing validation are rejected, never sanitized.
  */
+import { identityFromRepoParam, looksLikeGitRemoteUrl, looksLikeRemoteIdentity } from './workTrees';
 
 export interface LinkParams {
   repo: string;
@@ -119,13 +120,28 @@ export function validatePath(value: string): string | undefined {
   return undefined;
 }
 
+/** Folder basename, remote name, or a clone / GitHub URL (matched later by remote identity). */
+export function canonicalizeRepo(value: string): { ok: true; repo: string } | { ok: false; reason: string } {
+  if (value.length === 0) return { ok: false, reason: 'is empty' };
+  if (looksLikeGitRemoteUrl(value) || looksLikeRemoteIdentity(value)) {
+    if (value.length > 4096) return { ok: false, reason: 'is too long' };
+    if (!identityFromRepoParam(value)) {
+      return { ok: false, reason: 'must be a folder or remote name, not a path' };
+    }
+    return { ok: true, repo: value };
+  }
+  if (value.length > 255) return { ok: false, reason: 'is too long' };
+  if (FORBIDDEN_CHARS.test(value)) return { ok: false, reason: 'contains a forbidden character' };
+  if (value.includes('/') || value.includes('\\')) {
+    return { ok: false, reason: 'must be a folder or remote name, not a path' };
+  }
+  if (value === '.' || value === '..') return { ok: false, reason: 'must be a folder name' };
+  return { ok: true, repo: value };
+}
+
 export function validateRepo(value: string): string | undefined {
-  if (value.length === 0) return 'is empty';
-  if (value.length > 255) return 'is too long';
-  if (FORBIDDEN_CHARS.test(value)) return 'contains a forbidden character';
-  if (value.includes('/')) return 'must be a folder name, not a path';
-  if (value === '.' || value === '..') return 'must be a folder name';
-  return undefined;
+  const r = canonicalizeRepo(value);
+  return r.ok ? undefined : r.reason;
 }
 
 /** Sorts and merges overlapping or adjacent ranges. */
@@ -182,7 +198,7 @@ export function validateParams(entries: Array<[string, string]>): ValidationResu
     if (!seen.has(required)) return { ok: false, param: required, reason: 'is missing' };
   }
 
-  const repo = seen.get('repo')!;
+  const repoRaw = seen.get('repo')!;
   const left = seen.get('left')!;
   const right = seen.get('right')!;
   const path = seen.get('path');
@@ -196,8 +212,11 @@ export function validateParams(entries: Array<[string, string]>): ValidationResu
     return { ok: false, param: 'lines', reason: 'cannot be used without path' };
   }
 
+  const repoCanon = canonicalizeRepo(repoRaw);
+  if (!repoCanon.ok) return { ok: false, param: 'repo', reason: repoCanon.reason };
+  const repo = repoCanon.repo;
+
   const checks: Array<[string, string | undefined]> = [
-    ['repo', validateRepo(repo)],
     ['left', validateSide(left)],
     ['right', validateSide(right)],
     ['path', path === undefined ? undefined : validatePath(path)],

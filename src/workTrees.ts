@@ -60,6 +60,26 @@ export function parsePending(raw: unknown, now: number): PendingLink | undefined
   return { uri: o.uri, folderUri: o.folderUri, repo: o.repo, createdAt: o.createdAt };
 }
 
+/**
+ * After Find→Open, `openExternal` may hit the window that started the route
+ * (the destination was already open, so its host did not restart).
+ * `skip`: same URI, dest is another window — do not U8 again.
+ * `clear-and-continue`: dest is this window and this invocation is that URI.
+ * `clear-and-replay`: dest is this window and we were not given that URI (focus / activate).
+ */
+export type PendingConsumeAction = 'none' | 'skip' | 'clear-and-continue' | 'clear-and-replay';
+
+export function pendingConsumeAction(
+  pending: PendingLink | undefined,
+  sameUri: boolean,
+  windowHasGitRoot: boolean,
+): PendingConsumeAction {
+  if (!pending) return 'none';
+  if (!windowHasGitRoot) return sameUri ? 'skip' : 'none';
+  if (sameUri) return 'clear-and-continue';
+  return 'clear-and-replay';
+}
+
 export function isGitWorkTree(dir: string): boolean {
   try {
     const st = fs.statSync(path.join(dir, '.git'));
@@ -95,6 +115,29 @@ export function discoverWindowWorkTrees(folderPaths: readonly string[]): Discove
   return folderPaths.flatMap((f) => discoverWorkTrees(f));
 }
 
+/** Clone URL (`https://…`, `ssh://…`, `git@host:org/repo.git`), not `owner/repo` or a filesystem path. */
+export function looksLikeGitRemoteUrl(value: string): boolean {
+  if (/^file:/i.test(value)) return false;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(value)) return true;
+  return /^[^/@]+@[^/:]+:\S+$/.test(value);
+}
+
+/** `github.com/owner/repo` (host + path), not `owner/repo` and not a filesystem path. */
+export function looksLikeRemoteIdentity(value: string): boolean {
+  if (looksLikeGitRemoteUrl(value)) return false;
+  if (!value.includes('/') || value.startsWith('/') || value.includes('\\')) return false;
+  if (value.includes('..') || /^[A-Za-z]:/.test(value)) return false;
+  const host = value.split('/')[0] ?? '';
+  return host.includes('.') && !host.startsWith('.');
+}
+
+/** Identity to match against work-tree remotes, or `undefined` when `repo` is a short name. */
+export function identityFromRepoParam(repo: string): string | undefined {
+  if (looksLikeGitRemoteUrl(repo)) return remoteUrlToIdentity(repo);
+  if (looksLikeRemoteIdentity(repo)) return remoteUrlToIdentity(`https://${repo}`);
+  return undefined;
+}
+
 /** Last path segment of a remote URL, with a trailing `.git` stripped. */
 export function remoteUrlToName(url: string): string | undefined {
   const trimmed = url.trim();
@@ -105,6 +148,95 @@ export function remoteUrlToName(url: string): string | undefined {
   if (!segment) return undefined;
   const afterColon = segment.includes(':') ? segment.slice(segment.lastIndexOf(':') + 1) : segment;
   return afterColon.length > 0 ? afterColon : undefined;
+}
+
+/** GitHub web paths after `owner/repo`. */
+const GITHUB_WEB_EXTRAS = new Set([
+  'blob',
+  'tree',
+  'commit',
+  'commits',
+  'pull',
+  'pulls',
+  'issues',
+  'issue',
+  'wiki',
+  'releases',
+  'release',
+  'actions',
+  'settings',
+  'compare',
+  'raw',
+  'archive',
+  'security',
+  'projects',
+  'discussions',
+  'pulse',
+  'graphs',
+  'network',
+  'forks',
+  'branches',
+  'tags',
+  'about',
+  'packages',
+  'pkgs',
+  'runs',
+  'deployments',
+  'insights',
+]);
+
+/**
+ * Host + repo path, lowercased, `.git` and GitHub/GitLab web suffixes stripped.
+ * `git@github.com:Gwened/foo.git` and `https://github.com/Gwened/foo/blob/main/x.md`
+ * both yield `github.com/gwened/foo`.
+ */
+export function remoteUrlToIdentity(url: string): string | undefined {
+  const trimmed = url.trim();
+  if (!trimmed || /^file:/i.test(trimmed)) return undefined;
+
+  if (!trimmed.includes('://')) {
+    const scp = /^[^/@]+@([^:]+):(.+)$/.exec(trimmed);
+    if (!scp) return undefined;
+    return identityFromHostAndPath(scp[1], scp[2]);
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'file:') return undefined;
+    if (!['http:', 'https:', 'ssh:', 'git:'].includes(parsed.protocol)) return undefined;
+    return identityFromHostAndPath(parsed.hostname, parsed.pathname);
+  } catch {
+    return undefined;
+  }
+}
+
+function identityFromHostAndPath(host: string, rawPath: string): string | undefined {
+  let hostname = host.trim().replace(/\.$/, '').toLowerCase();
+  if (hostname.startsWith('www.')) hostname = hostname.slice(4);
+  if (!hostname) return undefined;
+
+  let p = rawPath.replace(/\\/g, '/');
+  try {
+    p = decodeURIComponent(p);
+  } catch {
+    // keep encoded path
+  }
+  p = p.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/i, '');
+  if (!p) return undefined;
+
+  const gitlabWeb = p.indexOf('/-/');
+  if (gitlabWeb !== -1) p = p.slice(0, gitlabWeb);
+
+  const segs = p.split('/').filter((s) => s.length > 0);
+  if (segs.some((s) => s === '.' || s === '..')) return undefined;
+  if (hostname === 'github.com' && segs.length >= 3 && GITHUB_WEB_EXTRAS.has(segs[2].toLowerCase())) {
+    p = `${segs[0]}/${segs[1]}`;
+  } else {
+    p = segs.join('/');
+  }
+  p = p.replace(/\.git$/i, '');
+  if (!p) return undefined;
+  return `${hostname}/${p.toLowerCase()}`;
 }
 
 export function parseGitRemoteUrls(configText: string): string[] {
@@ -169,6 +301,8 @@ export function namesForWorkTree(gitRoot: string, remoteUrls: readonly string[])
   for (const url of remoteUrls) {
     const n = remoteUrlToName(url);
     if (n && !names.includes(n)) names.push(n);
+    const id = remoteUrlToIdentity(url);
+    if (id && !names.includes(id)) names.push(id);
   }
   return names;
 }
@@ -178,6 +312,8 @@ export function annotateNames(tree: DiscoveredWorkTree, remoteUrls: readonly str
 }
 
 export function matchingWorkTrees(trees: readonly NamedWorkTree[], repo: string): NamedWorkTree[] {
+  const identity = identityFromRepoParam(repo);
+  if (identity) return trees.filter((t) => t.names.includes(identity));
   return trees.filter((t) => t.names.includes(repo));
 }
 

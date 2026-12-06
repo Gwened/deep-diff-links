@@ -20,7 +20,11 @@ import {
   namesForWorkTree,
   parseGitRemoteUrls,
   parsePending,
+  pendingConsumeAction,
   recentWorkspaceEntries,
+  looksLikeGitRemoteUrl,
+  looksLikeRemoteIdentity,
+  remoteUrlToIdentity,
   remoteUrlToName,
   workspaceFolderRoots,
   type DiscoveredWorkTree,
@@ -70,6 +74,36 @@ describe('workTrees §6.6', () => {
     });
   });
 
+  describe('looksLikeGitRemoteUrl', () => {
+    for (const ok of [
+      'https://github.com/Gwened/deep-diff-links.git',
+      'git@github.com:Gwened/deep-diff-links.git',
+      'ssh://git@github.com/Gwened/deep-diff-links.git',
+      'https://github.com/Gwened/deep-diff-links/blob/main/README.md',
+    ]) {
+      it(`yes ${ok}`, () => assert.strictEqual(looksLikeGitRemoteUrl(ok), true));
+    }
+    for (const no of ['deep-diff-links', 'Gwened/deep-diff-links', 'github.com/Gwened/deep-diff-links', 'file:///tmp/repo', 'a/b', '.']) {
+      it(`no ${no}`, () => assert.strictEqual(looksLikeGitRemoteUrl(no), false));
+    }
+  });
+
+  describe('looksLikeRemoteIdentity', () => {
+    for (const ok of ['github.com/Gwened/deep-diff-links', 'gitlab.com/group/sub/proj']) {
+      it(`yes ${ok}`, () => assert.strictEqual(looksLikeRemoteIdentity(ok), true));
+    }
+    for (const no of [
+      'deep-diff-links',
+      'Gwened/deep-diff-links',
+      'a/b',
+      'git@github.com:Gwened/deep-diff-links.git',
+      'https://github.com/Gwened/deep-diff-links.git',
+      '/tmp/repo',
+    ]) {
+      it(`no ${no}`, () => assert.strictEqual(looksLikeRemoteIdentity(no), false));
+    }
+  });
+
   describe('remote URL → name', () => {
     const cases: Array<[string, string]> = [
       ['https://github.com/Gwened/deep-diff-links.git', 'deep-diff-links'],
@@ -81,6 +115,26 @@ describe('workTrees §6.6', () => {
     for (const [url, name] of cases) {
       it(url, () => assert.strictEqual(remoteUrlToName(url), name));
     }
+  });
+
+  describe('remote URL → identity', () => {
+    const id = 'github.com/gwened/deep-diff-links';
+    const cases: Array<[string, string]> = [
+      ['https://github.com/Gwened/deep-diff-links.git', id],
+      ['git@github.com:Gwened/deep-diff-links.git', id],
+      ['ssh://git@github.com/Gwened/deep-diff-links.git', id],
+      ['https://github.com/Gwened/deep-diff-links', id],
+      ['https://www.github.com/Gwened/deep-diff-links.git', id],
+      ['https://github.com/Gwened/deep-diff-links/blob/main/README.md', id],
+      ['https://github.com/Gwened/deep-diff-links/tree/main', id],
+      ['https://github.com/Gwened/deep-diff-links/pull/12', id],
+      ['https://gitlab.com/group/sub/proj.git', 'gitlab.com/group/sub/proj'],
+      ['https://gitlab.com/group/sub/proj/-/blob/main/x.md', 'gitlab.com/group/sub/proj'],
+    ];
+    for (const [url, identity] of cases) {
+      it(url, () => assert.strictEqual(remoteUrlToIdentity(url), identity));
+    }
+    it('rejects file URLs', () => assert.strictEqual(remoteUrlToIdentity('file:///tmp/repo'), undefined));
   });
 
   it('parses remote.*.url from git config', () => {
@@ -107,10 +161,30 @@ describe('workTrees §6.6', () => {
     const names = namesForWorkTree(clone, ['https://github.com/Gwened/deep-diff-links.git']);
     assert.ok(names.includes('AnyDiff'));
     assert.ok(names.includes('deep-diff-links'));
+    assert.ok(names.includes('github.com/gwened/deep-diff-links'));
     const tree = annotateNames({ gitRoot: clone, container: clone }, ['https://github.com/Gwened/deep-diff-links.git']);
     assert.strictEqual(matchingWorkTrees([tree], 'deep-diff-links').length, 1);
     assert.strictEqual(matchingWorkTrees([tree], 'AnyDiff').length, 1);
+    assert.strictEqual(matchingWorkTrees([tree], 'git@github.com:Gwened/deep-diff-links.git').length, 1);
+    assert.strictEqual(matchingWorkTrees([tree], 'https://github.com/Gwened/deep-diff-links/blob/main/README.md').length, 1);
+    assert.strictEqual(matchingWorkTrees([tree], 'github.com/Gwened/deep-diff-links').length, 1);
     assert.strictEqual(matchingWorkTrees([tree], 'missing').length, 0);
+  });
+
+  it('a clone URL picks the remote host+path when two last segments collide', () => {
+    root = tmpDir();
+    const ours = path.join(root, 'ours');
+    const other = path.join(root, 'other');
+    gitMarker(ours);
+    gitMarker(other);
+    const a = annotateNames({ gitRoot: ours, container: ours }, ['https://github.com/Gwened/deep-diff-links.git']);
+    const b = annotateNames({ gitRoot: other, container: other }, ['https://github.com/acme/deep-diff-links.git']);
+    assert.strictEqual(matchingWorkTrees([a, b], 'deep-diff-links').length, 2);
+    const hit = matchingWorkTrees([a, b], 'git@github.com:Gwened/deep-diff-links.git');
+    assert.strictEqual(hit.length, 1);
+    assert.strictEqual(hit[0].gitRoot, ours);
+    assert.strictEqual(matchingWorkTrees([a, b], 'https://github.com/acme/deep-diff-links').length, 1);
+    assert.strictEqual(matchingWorkTrees([a, b], 'https://github.com/acme/deep-diff-links')[0].gitRoot, other);
   });
 
   describe('pending TTL', () => {
@@ -123,6 +197,14 @@ describe('workTrees §6.6', () => {
     });
     it('drops malformed pending', () => {
       assert.strictEqual(parsePending({ uri: 'x' }, 1_000), undefined);
+    });
+    it('skips the same URI when this window is not the dest', () => {
+      assert.strictEqual(pendingConsumeAction(row, true, false), 'skip');
+      assert.strictEqual(pendingConsumeAction(row, false, false), 'none');
+    });
+    it('replays on activate/focus in the dest window', () => {
+      assert.strictEqual(pendingConsumeAction(row, false, true), 'clear-and-replay');
+      assert.strictEqual(pendingConsumeAction(row, true, true), 'clear-and-continue');
     });
   });
 

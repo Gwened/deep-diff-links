@@ -2,6 +2,16 @@
 
 All notable changes to Deep Diff Links are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.2] - 2026-12-06
+
+### Fixed
+- Find in Recent → Open no longer re-shows the mismatch modal when the matching folder is already open in another window.
+
+## [0.7.1] - 2026-12-06
+
+### Changed
+- `repo` may be a clone URL, a GitHub/GitLab page URL, or `host/owner/repo` (`github.com/Gwened/deep-diff-links`). Those are matched against git remotes by host + repo path (not only the last path segment), so two clones with the same name stay distinct. A bare `cursor://netismic.difflinks/` link now says the URI path must be `/diff`.
+
 ## [0.7.0] - 2026-12-06
 
 ### Added

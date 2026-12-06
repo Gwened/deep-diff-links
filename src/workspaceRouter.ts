@@ -22,6 +22,7 @@ import {
   handleU8Action,
   matchingWorkTrees,
   parsePending,
+  pendingConsumeAction,
   recentWorkspaceEntries,
   type PendingLink,
   type RouteCandidate,
@@ -49,18 +50,27 @@ export class WorkspaceRouter {
   }
 
   /**
-   * On activate: if a fresh pending URI matches a work tree here, clear it then handle.
-   * On handle: clear a matching pending first so replay + `onUri` do not double-stash.
+   * On activate / focus: if a fresh pending URI matches a work tree here, clear it then handle.
+   * On handle: skip when `openExternal` bounced the same URI back to the window that is not the dest.
    */
-  async consumePending(currentUri: vscode.Uri | undefined, handle: (uri: vscode.Uri) => Promise<unknown>): Promise<void> {
+  async consumePending(
+    currentUri: vscode.Uri | undefined,
+    handle: (uri: vscode.Uri) => Promise<unknown>,
+  ): Promise<'skip' | void> {
     const pending = parsePending(this.state.get(PENDING_KEY), Date.now());
     if (!pending) {
       if (this.state.get(PENDING_KEY) !== undefined) await this.state.update(PENDING_KEY, undefined);
       return;
     }
-    if (!this.windowHasGitRoot(pending.folderUri)) return;
+    const sameUri = currentUri !== undefined && urisEqual(currentUri, pending.uri);
+    const action = pendingConsumeAction(pending, sameUri, this.windowHasGitRoot(pending.folderUri));
+    if (action === 'none') return;
+    if (action === 'skip') {
+      this.log.info('Ignoring deep-diff URI in this window; pending Open targets another folder');
+      return 'skip';
+    }
     await this.state.update(PENDING_KEY, undefined);
-    if (currentUri && urisEqual(currentUri, pending.uri)) return;
+    if (action === 'clear-and-continue') return;
     try {
       await handle(vscode.Uri.parse(pending.uri));
     } catch (error) {
@@ -156,6 +166,8 @@ export class WorkspaceRouter {
       this.log.error('vscode.openFolder failed', candidate.openUri, error);
       return;
     }
+    // Let the host focus an already-open destination before re-delivering the URI.
+    await new Promise<void>((resolve) => setTimeout(resolve, 150));
     try {
       await vscode.env.openExternal(linkUri);
     } catch (error) {

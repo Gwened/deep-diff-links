@@ -35,6 +35,10 @@ export function activate(context: vscode.ExtensionContext): DeepDiffLinksApi {
     provider,
     vscode.workspace.registerTextDocumentContentProvider(SCHEME, provider),
     vscode.window.registerUriHandler(handler),
+    vscode.window.onDidChangeWindowState((state) => {
+      if (!state.focused) return;
+      void router.consumePending(undefined, (uri) => handler.handle(uri));
+    }),
     vscode.workspace.onDidOpenTextDocument((doc) => {
       if (doc.uri.scheme === SCHEME) provider.watch(doc.uri);
     }),
