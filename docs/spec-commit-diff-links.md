@@ -54,6 +54,7 @@ Those versions are often two commits the reviewer does not have checked out. The
 | U1 | Reviewer clicks a link in a markdown preview | Diff editor opens, titled `<path> (<old7> ↔ <new7>)` |
 | U2 | Reviewer is on `develop`, both commits are in the clone | Diff opens; checkout unchanged; working tree untouched |
 | U3 | A commit is missing from the clone | Notification: "Commit `f756bcd28` not found. Run `git fetch` and try again." Nothing else happens |
+| U35 | `left` is Git's empty tree (`4b825dc` or the full SHA-1 `4b825dc642cb6eb9a060e54bf8d69288fbee4904`); `right` is a commit | The empty tree is a valid SHA side: that side has no files (U4/U5 for a named `path`). `path` and `lines` apply as usual — one file, and only the selected hunks when `lines` is set. Omitting `path` is U24: every path present on `right`. A SHA that names a stored tree (not only the empty tree) is also a valid side. |
 | U4 | File was added in the new commit | Left side is empty; diff shows all lines added |
 | U5 | File was deleted in the new commit | Right side is empty; diff shows all lines removed |
 | U6 | Path does not exist on either side | Notification: "`<path>` is not present on either side." |
@@ -96,7 +97,7 @@ A link is a `vscode://` URI, which VS Code routes to the extension's URI handler
 vscode://netismic.difflinks/diff?repo=<repo-name>&left=<side>&right=<side>[&path=<repo-relative-path>][&line=<n>][&lines=<ranges>]
 ```
 
-`<side>` is a commit SHA or a **[v1.2]** live token (§5.1). With `path`, `left` / `right` choose which copy of that file to show. **[v1.3]** Without `path`, the link is every file that differs between those sides.
+`<side>` is a commit or tree SHA or a **[v1.2]** live token (§5.1). With `path`, `left` / `right` choose which copy of that file to show. **[v1.3]** Without `path`, the link is every file that differs between those sides. Git's empty tree is a SHA side (U35); it does not change `path` / `lines`.
 
 Examples (as they would appear in the review):
 
@@ -139,7 +140,7 @@ A side is exactly one of the following. Anything else is E1, including branch na
 
 | Token | Live? | Copy of `path` | Git source |
 |---|---|---|---|
-| `^[0-9a-f]{7,40}$` | no | File in that commit | `<sha>:<path>` |
+| `^[0-9a-f]{7,40}$` | no | File in that commit **or tree** | `<sha>:<path>` after resolving to a commit (preferred) or a tree. Git's empty tree (`4b825dc642cb6eb9a060e54bf8d69288fbee4904`, also the short prefix `4b825dc`) is a valid tree even when the clone does not store that object (U35). A blob SHA is U3. |
 | `HEAD` | yes | File in the checked-out commit | `HEAD:<path>` after `HEAD^{commit}` |
 | `worktree` | yes | File on disk, dirty or clean | Working tree (git's view of the file, §6.2) |
 | `staged` | yes | File in the index | `:0:<path>` |
@@ -202,7 +203,7 @@ The synthetic side is a view, not a commit. Its tab label must say so (§7.2), s
 
 ### 6.2 [v1.2] Resolving a side
 
-**Commit SHA.** Verify it exists: `git cat-file --batch-check` on `<sha>^{commit}` (same as v1). Expand to 40 hex characters. Missing → U3. Then read `<sha>:<path>` as in v1. Immutable; cache as today.
+**Commit or tree SHA.** Verify it exists: `git cat-file --batch-check` on `<sha>^{commit}`; if that is not a commit, on `<sha>^{tree}`. Expand to 40 hex characters. A blob is U3. If both peels are missing and `sha` is a prefix of Git's SHA-1 empty tree `4b825dc642cb6eb9a060e54bf8d69288fbee4904` (at least 7 hex characters), use that full oid — git does not abbreviate the empty tree, and the extension must not `hash-object -w` to insert it (decision 20). Other missing SHAs → U3. Then read `<sha>:<path>` as in v1 (absent on the empty tree). Immutable; cache as today.
 
 **`HEAD`.** `git rev-parse --verify --end-of-options HEAD^{commit}`. Failure → U19. Then read like a commit, but the virtual URI keeps the identity `HEAD` (not the resolved SHA), so a later commit can refresh the open diff.
 

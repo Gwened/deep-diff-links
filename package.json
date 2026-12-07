@@ -3,7 +3,7 @@
   "displayName": "Deep Diff Links",
   "description": "Deep-linkable code review viewer: turn Markdown review comments into clickable Git diffs, from any branch, without touching your working tree.",
   "publisher": "netismic",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "private": true,
   "license": "MIT",
   "author": {

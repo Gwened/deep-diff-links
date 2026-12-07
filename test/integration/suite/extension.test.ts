@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import type { DeepDiffLinksApi } from '../../../src/extension';
+import { EMPTY_TREE_SHA1 } from '../../../src/fileAtCommit';
 import {
   ADDED,
   BLOCKS_V1,
@@ -97,6 +98,15 @@ describe('deep diff links (integration)', () => {
     assert.match(r.title, /\(absent\) ↔/);
     assert.strictEqual(await text(r.leftUri), '');
     assert.strictEqual(await text(r.rightUri), ADDED);
+  });
+
+  it('empty tree vs a file is an added-file diff', async () => {
+    const r = await api.handleUri(link(params({ left: '4b825dc', path: 'hooks.ts' })));
+    assert.ok(r.ok, JSON.stringify(r));
+    assert.strictEqual(r.title, `hooks.ts (${EMPTY_TREE_SHA1.slice(0, 7)} (absent) ↔ ${fx.c2.slice(0, 7)})`);
+    assert.strictEqual(r.leftUri.authority, EMPTY_TREE_SHA1);
+    assert.strictEqual(await text(r.leftUri), '');
+    assert.strictEqual(await text(r.rightUri), HOOKS_V2);
   });
 
   it('U5: deleted file has an empty right side', async () => {
@@ -468,6 +478,13 @@ describe('deep diff links (integration)', () => {
       assert.strictEqual(r.title, `${fx.c1.slice(0, 7)} ↔ ${fx.c2.slice(0, 7)}`);
       assert.deepStrictEqual(r.files, ['added.txt', 'blocks.ts', 'deleted.txt', 'hooks.ts']);
       assert.ok(tabCount() >= 1);
+    });
+
+    it('empty tree vs a commit is every file in that commit', async () => {
+      const r = await api.handleUri(link({ repo: 'fixture', left: '4b825dc', right: fx.c2.slice(0, 9) }));
+      assert.ok(r.ok, JSON.stringify(r));
+      assert.strictEqual(r.title, `${EMPTY_TREE_SHA1.slice(0, 7)} ↔ ${fx.c2.slice(0, 7)}`);
+      assert.deepStrictEqual(r.files, ['added.txt', 'big.txt', 'binary.dat', 'blocks.ts', 'dir/a.txt', 'hooks.ts']);
     });
 
     it('HEAD ↔ worktree includes untracked files', async () => {

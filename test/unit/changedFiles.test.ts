@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { endOf, listChangedFiles, nameOnlyArgs } from '../../src/changedFiles';
+import { EMPTY_TREE_SHA1 } from '../../src/fileAtCommit';
 import { GitReader, parseNulPaths } from '../../src/gitReader';
 import { applyLiveWorkspace, createFixtureRepo, Fixture } from '../fixtureRepo';
 import { parseSide } from '../../src/validator';
@@ -78,6 +79,11 @@ describe('listChangedFiles', function () {
   it('C1 vs C2 is the files that changed between those commits', async () => {
     const files = await listChangedFiles(reader, fx.root, fx.c1, fx.c2);
     assert.deepStrictEqual(files, ['added.txt', 'blocks.ts', 'deleted.txt', 'hooks.ts']);
+  });
+
+  it('empty tree vs C2 is every file in C2', async () => {
+    const files = await listChangedFiles(reader, fx.root, EMPTY_TREE_SHA1, fx.c2);
+    assert.deepStrictEqual(files, ['added.txt', 'big.txt', 'binary.dat', 'blocks.ts', 'dir/a.txt', 'hooks.ts']);
   });
 
   it('HEAD vs worktree includes untracked files', async () => {

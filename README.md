@@ -50,7 +50,7 @@ vscode://netismic.difflinks/diff?repo=<folder>&left=<side>&right=<side>[&path=<r
 | Parameter | Rules |
 |---|---|
 | `repo` | Git work tree in this window: directory basename or a Git remote name (prefer `origin`, `.git` stripped). A clone URL, GitHub URL, or `github.com/owner/repo` is matched by host + owner/repo, so it does not collide with another clone of the same name. A clone in a folder named `AnyDiff` whose origin is `deep-diff-links` matches `repo=deep-diff-links`. A git root that is a **direct child** of the opened folder also matches. |
-| `left`, `right` | A **side**: lowercase hex commit SHA (7–40 characters), or `HEAD`, `worktree`, `staged`, `stash`, or `stash@{0}`–`stash@{99}`. Branches, tags and `HEAD~1` are rejected. Percent-encode `{` `}` in `stash@{n}` (`stash%40%7B1%7D`). |
+| `left`, `right` | A **side**: lowercase hex commit or tree SHA (7–40 characters), or `HEAD`, `worktree`, `staged`, `stash`, or `stash@{0}`–`stash@{99}`. Git's empty tree (`4b825dc…`) is a valid side (that side has no files). Branches, tags and `HEAD~1` are rejected. Percent-encode `{` `}` in `stash@{n}` (`stash%40%7B1%7D`). |
 | `path` | Optional. When set: repo-relative, forward slashes. No `..`, `.`, leading `/`, backslashes, control characters, or `` ` $ ; \| & < > " ' * ? ! ``. Percent-encode spaces and non-ASCII characters. When omitted: **multi-file diff** of every path that differs. |
 | `line` | Optional positive integer; the right side opens with that line selected. Requires `path`. |
 | `lines` | Optional ranges such as `25-30,120-160` (right-side line numbers). Gives a **partial diff**: only the changes touching those lines are highlighted. Without it you get the full diff. Requires `path`. |

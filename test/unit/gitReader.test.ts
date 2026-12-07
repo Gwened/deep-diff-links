@@ -25,9 +25,19 @@ import {
   stashCommitSpec,
   stashPathSpec,
   stashUntrackedPathSpec,
+  treeSpec,
   untrackedArgs,
 } from '../../src/gitReader';
-import { BINARY_TEXT, isBinary, readFileAtCommit, readFileAtSide, resolveCommits, sideText } from '../../src/fileAtCommit';
+import {
+  BINARY_TEXT,
+  EMPTY_TREE_SHA1,
+  isBinary,
+  knownEmptyTree,
+  readFileAtCommit,
+  readFileAtSide,
+  resolveCommits,
+  sideText,
+} from '../../src/fileAtCommit';
 import { SideReadError } from '../../src/errors';
 import {
   ADDED,
@@ -69,6 +79,7 @@ describe('GitReader arguments', () => {
     assert.deepStrictEqual(revParseVerifyArgs('HEAD^{commit}'), ['rev-parse', '--verify', '--end-of-options', 'HEAD^{commit}']);
     assert.deepStrictEqual(hashObjectArgs('a/b.ts'), ['hash-object', '-w', '--path=a/b.ts', '--stdin']);
     assert.strictEqual(commitSpec('abcdef0'), 'abcdef0^{commit}');
+    assert.strictEqual(treeSpec('abcdef0'), 'abcdef0^{tree}');
     assert.strictEqual(headCommitSpec(), 'HEAD^{commit}');
     assert.strictEqual(stashCommitSpec(0), 'stash@{0}^{commit}');
     assert.strictEqual(pathSpec('abcdef0', 'a/b.ts'), 'abcdef0:a/b.ts');
@@ -188,11 +199,43 @@ describe('reading a fixture repo', function () {
     assert.deepStrictEqual(r, { status: 'missing' });
   });
 
-  it('a blob SHA is not a commit', async () => {
+  it('a blob SHA is not a commit or tree', async () => {
     const [entry] = await reader.batchCheck(fx.root, [`${fx.c1}:hooks.ts`]);
     assert.ok(entry.status === 'found');
     const [r] = await resolveCommits(reader, fx.root, [entry.oid]);
     assert.deepStrictEqual(r, { status: 'missing' });
+  });
+
+  it('knownEmptyTree expands the SHA-1 empty tree and its prefixes', () => {
+    assert.strictEqual(knownEmptyTree('4b825dc'), EMPTY_TREE_SHA1);
+    assert.strictEqual(knownEmptyTree(EMPTY_TREE_SHA1), EMPTY_TREE_SHA1);
+    assert.strictEqual(knownEmptyTree('4b825dd'), undefined);
+    assert.strictEqual(knownEmptyTree('4b825d'), undefined);
+  });
+
+  it('resolves the empty tree from the short 4b825dc form', async () => {
+    const [r] = await resolveCommits(reader, fx.root, ['4b825dc']);
+    assert.deepStrictEqual(r, { status: 'found', sha: EMPTY_TREE_SHA1 });
+  });
+
+  it('resolves the empty tree from the full SHA', async () => {
+    const [r] = await resolveCommits(reader, fx.root, [EMPTY_TREE_SHA1]);
+    assert.deepStrictEqual(r, { status: 'found', sha: EMPTY_TREE_SHA1 });
+  });
+
+  it('resolves a commit tree OID as a tree-ish', async () => {
+    const [entry] = await reader.batchCheck(fx.root, [treeSpec(fx.c1)]);
+    assert.ok(entry.status === 'found' && entry.type === 'tree');
+    const [r] = await resolveCommits(reader, fx.root, [entry.oid]);
+    assert.deepStrictEqual(r, { status: 'found', sha: entry.oid });
+    const side = await readFileAtCommit(reader, fx.root, entry.oid, 'hooks.ts', MAX);
+    assert.strictEqual(side.kind, 'text');
+    if (side.kind === 'text') assert.strictEqual(side.text, HOOKS_V1);
+  });
+
+  it('empty tree has no files', async () => {
+    const side = await readFileAtCommit(reader, fx.root, EMPTY_TREE_SHA1, 'hooks.ts', MAX);
+    assert.deepStrictEqual(side, { kind: 'absent' });
   });
 
   const textOf = async (sha: string, file: string) => {

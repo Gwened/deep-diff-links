@@ -127,6 +127,8 @@ export function parseNulPaths(stdout: Buffer): string[] {
 export const hashObjectArgs = (relPath: string): string[] => ['hash-object', '-w', `--path=${relPath}`, '--stdin'];
 /** Object name for "this SHA, peeled to a commit". */
 export const commitSpec = (sha: string): string => `${sha}^{commit}`;
+/** Object name for "this SHA, peeled to a tree". Commits peel to their tree; a tree stays a tree. */
+export const treeSpec = (sha: string): string => `${sha}^{tree}`;
 export const headCommitSpec = (): string => 'HEAD^{commit}';
 export const stashCommitSpec = (n: number): string => `stash@{${n}}^{commit}`;
 

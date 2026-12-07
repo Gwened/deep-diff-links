@@ -14,6 +14,7 @@ import {
   stashCommitSpec,
   stashPathSpec,
   stashUntrackedPathSpec,
+  treeSpec,
 } from './gitReader';
 import { SHA40_RE, fromUriSide } from './validator';
 
@@ -31,14 +32,53 @@ export type CommitLookup =
   | { status: 'missing' }
   | { status: 'ambiguous' };
 
-/** Checks that each SHA names a commit in the clone and expands it to the full SHA. */
+/**
+ * Git's empty tree (SHA-1). A side with this oid has no paths (U4/U5 when
+ * `path` is set; U24 of the other side when it is omitted). Git special-cases
+ * the 40-character form; a short prefix such as `4b825dc` does not resolve in
+ * the object database, so we expand it ourselves and never `hash-object -w`.
+ */
+export const EMPTY_TREE_SHA1 = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+/** Full SHA-1 empty-tree oid when `sha` is that object or a unique prefix of it. */
+export function knownEmptyTree(sha: string): string | undefined {
+  if (sha.length >= 7 && sha.length <= 40 && EMPTY_TREE_SHA1.startsWith(sha)) return EMPTY_TREE_SHA1;
+  return undefined;
+}
+
+/**
+ * Checks that each SHA names a commit or a tree in the clone and expands it to
+ * the full SHA. The empty tree is accepted even when git will not abbreviate it.
+ */
 export async function resolveCommits(reader: GitReader, root: string, shas: string[]): Promise<CommitLookup[]> {
-  const results = await reader.batchCheck(root, shas.map(commitSpec));
-  return results.map((r): CommitLookup => {
-    if (r.status !== 'found') return r;
-    if (r.type !== 'commit') return { status: 'missing' };
-    return { status: 'found', sha: r.oid };
+  const commitHits = await reader.batchCheck(root, shas.map(commitSpec));
+  const unresolved: number[] = [];
+  const out: CommitLookup[] = commitHits.map((r, i): CommitLookup => {
+    if (r.status === 'found' && r.type === 'commit') return { status: 'found', sha: r.oid };
+    if (r.status === 'ambiguous') return r;
+    unresolved.push(i);
+    return { status: 'missing' };
   });
+  if (unresolved.length === 0) return out;
+
+  const treeHits = await reader.batchCheck(
+    root,
+    unresolved.map((i) => treeSpec(shas[i])),
+  );
+  treeHits.forEach((r, j) => {
+    const i = unresolved[j];
+    if (r.status === 'found' && r.type === 'tree') {
+      out[i] = { status: 'found', sha: r.oid };
+      return;
+    }
+    if (r.status === 'ambiguous') {
+      out[i] = r;
+      return;
+    }
+    const empty = knownEmptyTree(shas[i]);
+    if (empty) out[i] = { status: 'found', sha: empty };
+  });
+  return out;
 }
 
 export type FileSide =

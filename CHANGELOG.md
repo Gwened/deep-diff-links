@@ -2,6 +2,11 @@
 
 All notable changes to Deep Diff Links are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.3] - 2026-12-07
+
+### Fixed
+- Links that use Git's empty-tree SHA (`4b825dc…`) as a side now open the diff instead of reporting a missing commit. That side is empty; `path` and `lines` still apply. Short `4b825dc` and other tree SHAs are accepted.
+
 ## [0.7.2] - 2026-12-06
 
 ### Fixed
@@ -81,6 +86,9 @@ All notable changes to Deep Diff Links are listed here. The format follows [Keep
 - Clear error messages for a missing commit, a missing path, an unknown or ambiguous workspace folder, git failures, and a disabled Git extension.
 - Placeholder text for binary files, submodules and directories, and a size limit (`maxFileBytes`).
 
+[0.7.3]: https://github.com/Gwened/deep-diff-links/compare/v0.7.2...v0.7.3
+[0.7.2]: https://github.com/Gwened/deep-diff-links/compare/v0.7.1...v0.7.2
+[0.7.1]: https://github.com/Gwened/deep-diff-links/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/Gwened/deep-diff-links/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/Gwened/deep-diff-links/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Gwened/deep-diff-links/compare/v0.4.1...v0.5.0

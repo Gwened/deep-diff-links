@@ -45,7 +45,7 @@ Link text: `filename` or `filename:line` or `filename:25-30,120-160`. For a whol
 
 Exactly one of:
 
-- Lowercase hex commit SHA, **7–40** characters (`^[0-9a-f]{7,40}$`). Prefer a unique abbreviation (9+ if the repo needs it).
+- Lowercase hex commit **or tree** SHA, **7–40** characters (`^[0-9a-f]{7,40}$`). Prefer a unique abbreviation (9+ if the repo needs it). Git's empty tree `4b825dc642cb6eb9a060e54bf8d69288fbee4904` (short `4b825dc`) is a valid side (no files on that side). `path` and `lines` still select one file and its hunks; omit `path` only when the whole tree should open.
 - `HEAD` — checked-out commit (not the file on disk). Case-sensitive; not `head`.
 - `worktree` — file on disk (git’s view; not editable).
 - `staged` — index.
@@ -57,6 +57,7 @@ Typical pairs:
 | Intent | `left` | `right` |
 |---|---|---|
 | Commit A → commit B (review) | SHA of the base | SHA of the head |
+| Empty left (file absent on left; with `path` / `lines` as usual) | empty tree `4b825dc642cb6eb9a060e54bf8d69288fbee4904` | SHA of the tip |
 | Uncommitted (staged + unstaged) | `HEAD` | `worktree` |
 | Unstaged only | `staged` | `worktree` |
 | Staged only | `HEAD` | `staged` |
