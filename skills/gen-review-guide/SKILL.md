@@ -55,7 +55,7 @@ Use these bullets, in this order, one per line. Never put Type and Significance 
 - **UX:** what a user sees or will see. Say "none" or "none yet" when nothing changes. Write it from the user's point of view.
 - **Backend:** what changes at the backend or on the wire. Say "none" when there is no change. Mention telemetry payloads and anything the backend stores or parses.
 
-Then a blockquote titled "Technical details" with a short paragraph and an optional "Known gap" line, followed by a "Links:" line and the Deep Diff Links.
+Then a blockquote titled "Technical details" with a short paragraph and an optional "Known gap" line, followed by a "Links:" line and the Deep Diff Links (Markdown unordered list).
 
 Do not print a Difficulty field anywhere.
 
@@ -88,7 +88,7 @@ Use the deep-diff-links skill's URI grammar. In this guide:
   - Added file: "New <path>".
   - Removed file: "Removed <path>".
   - Renamed file: "Renamed <old path> to <new path>", and mention the rename in the Commits section too.
-- Put links in the change's "Links:" list, one per line, in the order the change's files are discussed.
+- Put links under the change's "Links:" line as a Markdown unordered list: each link on its own line, prefixed with `- ` (hyphen, space). One bullet per link, in the order the change's files are discussed. Never emit links without the `- ` prefix, never use a numbered list, and never put more than one link on the same line.
 
 ## 7. Before you finish
 
