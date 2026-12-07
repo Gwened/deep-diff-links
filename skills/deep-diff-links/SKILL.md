@@ -18,7 +18,7 @@ Do not invent other URI shapes. Do not use `command:` links. Do not put branch n
 | Piece | Value |
 |---|---|
 | `<scheme>` | `vscode` or `cursor`. Either opens in both editors. Prefer `cursor://` when the reader is in Cursor (tab Preview does not follow `vscode://`). Prefer `vscode://` otherwise. |
-| Authority | Always `netismic.difflinks`. Never `oliviercado.deep-diff-links` for new links. |
+| Authority | Always `netismic.difflinks`. Do not use a legacy publisher id for new links. |
 | Path | Always `/diff`. A bare `…://netismic.difflinks/` link is invalid. |
 
 Markdown:
@@ -33,7 +33,7 @@ Link text: `filename` or `filename:line` or `filename:25-30,120-160`. For a whol
 
 | Param | Required | Rules |
 |---|---|---|
-| `repo` | yes | Git identity, not a filesystem path and not `.`. Prefer the last path segment of `origin` without `.git` (`…/deep-diff-links.git` → `repo=deep-diff-links`), even if the local folder is named something else (`AnyDiff`). The work-tree directory basename also matches. If two clones could share that name, disambiguate with `host/owner/repo` (`github.com/Gwened/deep-diff-links`), a clone URL (`git@github.com:Gwened/deep-diff-links.git`, `https://github.com/Gwened/deep-diff-links.git`), or a GitHub/GitLab page URL (blob/tree/pull suffixes are ignored). Do not use `owner/repo` without the host. The click is handled in the **focused** window; identity matching still applies after Find in Recent. |
+| `repo` | yes | Git identity, not a filesystem path and not `.`. Prefer the last path segment of `origin` without `.git` (`…/my-app.git` → `repo=my-app`), even if the local folder is named something else (`my-app-checkout`). The work-tree directory basename also matches. If two clones could share that name, disambiguate with `host/owner/repo` (`github.com/acme/my-app`), a clone URL (`git@github.com:acme/my-app.git`, `https://github.com/acme/my-app.git`), or a GitHub/GitLab page URL (blob/tree/pull suffixes are ignored). Do not use `owner/repo` without the host. The click is handled in the **focused** window; identity matching still applies after Find in Recent. |
 | `left`, `right` | yes | A **side** (below). |
 | `path` | no | Repo-relative, forward slashes. Omit to open **every file that differs** (multi-file diff). Empty `path=` is invalid. |
 | `line` | no | Positive integer. Scrolls the **right** side. Requires `path`. |

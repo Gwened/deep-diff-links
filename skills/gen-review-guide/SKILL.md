@@ -9,7 +9,7 @@ Write a Markdown guide that helps a human reviewer test a branch by hand. The gu
 
 ## 1. Set the base and gather facts
 
-- Run `git fetch` first. Diff against `origin/develop` (or the stack's parent branch), not local `develop`, which may be stale. Say which base you used in your reply, not in the guide.
+- Run `git fetch` first. Diff against the remote tracking ref for the base (or the stack's parent branch), not a local base branch that may be stale. Say which base you used in your reply, not in the guide.
 - Read commit subjects and bodies: `git log --format='%h %s%n%b' BASE..TIP`. List the commits oldest first.
 - Get file status with rename detection: `git diff -M --name-status BASE...TIP`. Note added, modified, removed and renamed files.
 - Count hunks per file for link labels: `git diff BASE...TIP -- FILE | grep -c '^@@'`.
@@ -76,7 +76,7 @@ Use the deep-diff-links skill's URI grammar. In this guide:
 
 - Scheme: `cursor://` when the reader uses Cursor, `vscode://` otherwise. Keep the scheme already in the file if one exists.
 - Authority `netismic.difflinks`, path `/diff`.
-- `repo=` is the repository's name from its remote, so links stay stable whatever folder the reader cloned into. Take the last path segment of `git remote get-url origin` without `.git` (for example couchers). Never use the workspace folder name or a filesystem path. Fall back to the work-tree folder name only if there is no origin.
+- `repo=` is the repository's name from its remote, so links stay stable whatever folder the reader cloned into. Take the last path segment of `git remote get-url origin` without `.git` (for example my-app). Never use the workspace folder name or a filesystem path. Fall back to the work-tree folder name only if there is no origin.
 - `left=` is the base commit's short SHA. `right=` is the branch tip's short SHA.
 - `path=` is the repo-relative path.
 - `lines=` is required on every link to a modified or removed file. It lists the right-side line ranges of the hunks the item discusses, so coverage can be checked hunk by hunk (for example lines=1-43,108-191). A file discussed in two items gets a link per item, each with its own ranges. Added files may omit `lines=` (the whole file is one hunk). Use `line=` only to scroll.
